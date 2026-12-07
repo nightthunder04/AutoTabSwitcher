@@ -1,4 +1,5 @@
-// AutoTabSwitcher Connector - service worker.
+// Workspace Assistant - background script (service worker in Chromium
+// browsers, event page in Firefox).
 //
 // Connects to the AutoTabSwitcher native messaging host and activates the next
 // tab whenever the desktop app asks for it. The extension never reads page
@@ -7,8 +8,12 @@
 
 import { chooseNextTab } from "./tab_rotation.js";
 
+// Firefox exposes the promise-based `browser` namespace; Chromium browsers use
+// `chrome` (also promise-based for Manifest V3 calls without a callback).
+const api = globalThis.browser ?? globalThis.chrome;
+
 const HOST_NAME = "com.autotabswitcher.host";
-const RECONNECT_ALARM = "autotabswitcher-reconnect";
+const RECONNECT_ALARM = "workspace-assistant-reconnect";
 const MIN_RETRY_MS = 2000;
 const MAX_RETRY_MS = 60000;
 
@@ -26,11 +31,19 @@ const status = {
   lastSwitchAt: null,
 };
 
+// Best-effort guess; the native host replaces it with the browser it detects
+// from its parent process, which is authoritative.
 function detectBrowser() {
-  const brands = (navigator.userAgentData && navigator.userAgentData.brands) || [];
-  const isEdge =
-    brands.some((b) => /Edge/i.test(b.brand)) || /\bEdg\//.test(navigator.userAgent);
-  return isEdge ? "edge" : "chrome";
+  const ua = navigator.userAgent || "";
+  const brands = ((navigator.userAgentData && navigator.userAgentData.brands) || []).map((b) => b.brand);
+  const hasBrand = (pattern) => brands.some((brand) => pattern.test(brand));
+  if (/\bFirefox\//.test(ua)) return "firefox";
+  if (hasBrand(/Edge/i) || /\bEdg\//.test(ua)) return "edge";
+  if (hasBrand(/Opera/i) || /\bOPR\//.test(ua)) return "opera";
+  if (hasBrand(/Brave/i) || navigator.brave) return "brave";
+  if (hasBrand(/Vivaldi/i) || /\bVivaldi\//.test(ua)) return "vivaldi";
+  if (hasBrand(/Google Chrome/i)) return "chrome";
+  return hasBrand(/Chromium/i) ? "chromium" : "chrome";
 }
 
 function post(targetPort, message) {
@@ -38,7 +51,7 @@ function post(targetPort, message) {
     targetPort.postMessage(message);
     return true;
   } catch (error) {
-    console.warn("AutoTabSwitcher: could not post message", error);
+    console.warn("Workspace Assistant: could not post message", error);
     return false;
   }
 }
@@ -50,7 +63,7 @@ function connect() {
 
   let newPort;
   try {
-    newPort = chrome.runtime.connectNative(HOST_NAME);
+    newPort = api.runtime.connectNative(HOST_NAME);
   } catch (error) {
     status.lastError = String((error && error.message) || error);
     scheduleReconnect();
@@ -58,19 +71,22 @@ function connect() {
   }
   port = newPort;
   newPort.onMessage.addListener((message) => handleHostMessage(newPort, message));
-  newPort.onDisconnect.addListener(() => {
-    const reason = chrome.runtime.lastError && chrome.runtime.lastError.message;
+  newPort.onDisconnect.addListener((closedPort) => {
+    // Chromium reports the reason in runtime.lastError, Firefox in port.error.
+    const reason =
+      (api.runtime.lastError && api.runtime.lastError.message) ||
+      (closedPort && closedPort.error && closedPort.error.message);
     if (port === newPort) port = null;
     status.hostConnected = false;
     status.appConnected = false;
     status.lastError = reason || "Native host disconnected";
-    console.warn("AutoTabSwitcher: native host disconnected:", status.lastError);
+    console.warn("Workspace Assistant: native host disconnected:", status.lastError);
     scheduleReconnect();
   });
   post(newPort, {
     type: "hello",
     browser: status.browser,
-    extensionVersion: chrome.runtime.getManifest().version,
+    extensionVersion: api.runtime.getManifest().version,
   });
 }
 
@@ -118,10 +134,10 @@ async function handleSwitchRequest(sourcePort, message) {
 }
 
 async function switchToNextTab(scope) {
-  const windows = await chrome.windows.getAll({ populate: true, windowTypes: ["normal"] });
+  const windows = await api.windows.getAll({ populate: true, windowTypes: ["normal"] });
   let focusedWindowId = null;
   try {
-    const focused = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+    const focused = await api.windows.getLastFocused({ windowTypes: ["normal"] });
     focusedWindowId = focused ? focused.id : null;
   } catch (_error) {
     focusedWindowId = null; // no normal window has been focused yet
@@ -139,19 +155,19 @@ async function switchToNextTab(scope) {
   };
   if (!plan.ok || !plan.switched) return summary;
 
-  await chrome.tabs.update(plan.tabId, { active: true });
+  await api.tabs.update(plan.tabId, { active: true });
   if (plan.windowChanged) {
     try {
-      await chrome.windows.update(plan.windowId, { focused: true });
+      await api.windows.update(plan.windowId, { focused: true });
     } catch (error) {
-      console.warn("AutoTabSwitcher: could not focus window", error);
+      console.warn("Workspace Assistant: could not focus window", error);
     }
   }
   cursorTabId = plan.tabId;
   return summary;
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message && message.type === "get_status") {
     sendResponse({ ...status, portOpen: Boolean(port) });
   } else if (message && message.type === "reconnect") {
@@ -164,11 +180,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   return false;
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => {
+api.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === RECONNECT_ALARM) connect();
 });
-chrome.runtime.onStartup.addListener(connect);
-chrome.runtime.onInstalled.addListener(connect);
-chrome.alarms.create(RECONNECT_ALARM, { periodInMinutes: 1 });
+api.runtime.onStartup.addListener(connect);
+api.runtime.onInstalled.addListener(connect);
+api.alarms.create(RECONNECT_ALARM, { periodInMinutes: 1 });
 
 connect();

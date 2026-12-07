@@ -1,7 +1,7 @@
 """Native messaging host: relays messages between the browser extension and the GUI.
 
-Chrome/Edge start this process when the extension calls
-``chrome.runtime.connectNative``. It talks to the browser over stdin/stdout
+The browser (Chrome, Edge, Firefox, Brave, Opera, ...) starts this process
+when the Workspace Assistant extension calls ``runtime.connectNative``. It talks to the browser over stdin/stdout
 (length-prefixed JSON) and to the AutoTabSwitcher GUI over a localhost TCP
 connection whose port and one-time token the GUI publishes in
 ``%LOCALAPPDATA%\\AutoTabSwitcher\\bridge.json``.
@@ -70,8 +70,12 @@ class NativeHost:
         browser_out: BinaryIO,
         runtime_file: Path,
         retry_interval: float = APP_RETRY_INTERVAL_SECONDS,
+        launching_browser: Optional[str] = None,
     ) -> None:
         self._browser_in = browser_in
+        # Browser identified from the parent process; more reliable than the
+        # extension's own guess (Opera/Vivaldi/Brave look like Chrome to it).
+        self._launching_browser = launching_browser
         self._browser_out = browser_out
         self._runtime_file = runtime_file
         self._retry_interval = retry_interval
@@ -124,10 +128,13 @@ class NativeHost:
         message_type = message.get("type")
         if message_type == "hello":
             logger.info(
-                "Extension hello: browser=%s version=%s",
+                "Extension hello: browser=%s (process: %s) version=%s",
                 message.get("browser"),
+                self._launching_browser or "unknown",
                 message.get("extensionVersion"),
             )
+            if self._launching_browser:
+                message = {**message, "browser": self._launching_browser}
         if message_type not in BROWSER_TO_APP_TYPES:
             logger.debug("Ignoring browser message of type %r", message_type)
             return
@@ -223,7 +230,14 @@ def main() -> int:
         logger.error("Native host requires stdin/stdout pipes from the browser")
         return 1
     _use_binary_stdio()
-    host = NativeHost(sys.stdin.buffer, sys.stdout.buffer, bridge_runtime_file())
+    from app.browser.process_ancestry import detect_launching_browser
+
+    host = NativeHost(
+        sys.stdin.buffer,
+        sys.stdout.buffer,
+        bridge_runtime_file(),
+        launching_browser=detect_launching_browser(),
+    )
     return host.run()
 
 

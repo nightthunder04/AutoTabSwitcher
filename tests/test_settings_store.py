@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from app.core.browsers import SUPPORTED_BROWSERS
 from app.config.settings_store import (
     MAX_DURATION_SECONDS,
     MIN_DURATION_SECONDS,
@@ -17,7 +18,7 @@ def test_shipped_defaults_match_specification():
     defaults = SettingsStore(user_settings_file(), default_settings_file()).load_defaults()
     assert defaults.idle_threshold_seconds == 30 * 60
     assert defaults.switch_interval_seconds == 5 * 60
-    assert defaults.browser_selection == "both"
+    assert defaults.browser_selection == "all"
 
 
 def test_settings_persist_after_restart(tmp_path):
@@ -56,7 +57,7 @@ def test_invalid_values_are_clamped_and_unknown_keys_ignored(tmp_path):
             {
                 "idle_threshold_seconds": 1,
                 "switch_interval_seconds": 10**9,
-                "browser_selection": "firefox",
+                "browser_selection": "netscape",
                 "theme": "neon",
                 "unexpected": 42,
             }
@@ -66,7 +67,7 @@ def test_invalid_values_are_clamped_and_unknown_keys_ignored(tmp_path):
     settings = SettingsStore(path).load()
     assert settings.idle_threshold_seconds == MIN_DURATION_SECONDS
     assert settings.switch_interval_seconds == MAX_DURATION_SECONDS
-    assert settings.browser_selection == "both"
+    assert settings.browser_selection == "all"
     assert settings.theme == "system"
 
 
@@ -86,5 +87,12 @@ def test_save_is_atomic_and_leaves_no_temp_file(tmp_path):
 
 
 def test_selected_browsers():
-    assert AppSettings(browser_selection="both").selected_browsers() == ("chrome", "edge")
+    assert AppSettings(browser_selection="all").selected_browsers() == SUPPORTED_BROWSERS
+    assert AppSettings(browser_selection="firefox").selected_browsers() == ("firefox",)
     assert AppSettings(browser_selection="edge").selected_browsers() == ("edge",)
+
+
+def test_legacy_both_selection_migrates_to_all(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"browser_selection": "both"}), encoding="utf-8")
+    assert SettingsStore(path).load().browser_selection == "all"

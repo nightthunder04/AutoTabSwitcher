@@ -8,15 +8,19 @@ import json
 
 from app.browser.host_registration import (
     BROWSER_REGISTRY_PATHS,
+    HOST_DESCRIPTION,
     NativeHostRegistrar,
     build_dev_launcher,
+    build_firefox_host_manifest,
     build_host_manifest,
+    gecko_id_from_manifest,
     extension_id_from_manifest,
     extension_id_from_public_key,
 )
 from app.core.paths import NATIVE_HOST_NAME, extension_dir
 
 EXPECTED_EXTENSION_ID = "cknmhofndjicmjfdpehhljocapahkgkp"
+EXPECTED_GECKO_ID = "workspace-assistant@autotabswitcher.local"
 
 
 class FakeKey:
@@ -78,11 +82,27 @@ def test_host_manifest_contents(tmp_path):
     manifest = build_host_manifest(tmp_path / "host.bat", ["abc"])
     assert manifest == {
         "name": NATIVE_HOST_NAME,
-        "description": "AutoTabSwitcher native messaging host",
+        "description": HOST_DESCRIPTION,
         "path": str(tmp_path / "host.bat"),
         "type": "stdio",
         "allowed_origins": ["chrome-extension://abc/"],
     }
+
+
+def test_firefox_host_manifest_lists_addon_ids(tmp_path):
+    manifest = build_firefox_host_manifest(tmp_path / "host.bat", [EXPECTED_GECKO_ID])
+    assert manifest["allowed_extensions"] == [EXPECTED_GECKO_ID]
+    assert "allowed_origins" not in manifest
+    assert manifest["name"] == NATIVE_HOST_NAME
+
+
+def test_bundled_extension_declares_gecko_id():
+    assert gecko_id_from_manifest(extension_dir() / "manifest.json") == EXPECTED_GECKO_ID
+
+
+def test_every_browser_family_is_registered():
+    assert set(BROWSER_REGISTRY_PATHS) == {"chrome", "edge", "brave", "chromium", "firefox"}
+    assert all(path.endswith(NATIVE_HOST_NAME) for path in BROWSER_REGISTRY_PATHS.values())
 
 
 def test_dev_launcher_never_echoes_to_stdout(tmp_path):
@@ -99,11 +119,15 @@ def test_register_status_and_unregister(tmp_path):
     statuses = registrar.register()
     assert all(status.registered for status in statuses)
     assert not registrar.needs_registration()
-    for path in BROWSER_REGISTRY_PATHS.values():
-        assert registry.values[(path, "")] == str(registrar.manifest_path)
+    for target, path in BROWSER_REGISTRY_PATHS.items():
+        expected = registrar.firefox_manifest_path if target == "firefox" else registrar.manifest_path
+        assert registry.values[(path, "")] == str(expected)
 
     manifest = json.loads(registrar.manifest_path.read_text(encoding="utf-8"))
     assert manifest["allowed_origins"] == [f"chrome-extension://{EXPECTED_EXTENSION_ID}/"]
+    firefox_manifest = json.loads(registrar.firefox_manifest_path.read_text(encoding="utf-8"))
+    assert firefox_manifest["allowed_extensions"] == [EXPECTED_GECKO_ID]
+    assert firefox_manifest["path"] == manifest["path"]
     assert (tmp_path / "autotabswitcher_host.bat").exists()
 
     registrar.unregister()

@@ -1,9 +1,11 @@
-"""Registers the native messaging host with Chrome and Edge (per user, no admin rights).
+"""Registers the native messaging host with every supported browser (per user, no admin rights).
 
 Registration consists of:
-1. A host manifest JSON file (name, launcher path, allowed extension origins).
-2. A registry key under HKEY_CURRENT_USER for each browser whose default value
-   is the full path of that manifest.
+1. Two host manifest JSON files - one for Chromium-based browsers (allowed
+   extension *origins*) and one for Firefox (allowed extension *ids*).
+2. A registry key under HKEY_CURRENT_USER for each browser family whose
+   default value is the full path of the matching manifest. Opera and Vivaldi
+   read Google Chrome's key; Brave and other Chromium builds have their own.
 
 When running from source, the launcher is a generated ``.bat`` file that runs
 the virtual-environment Python interpreter; when frozen it is
@@ -36,8 +38,20 @@ logger = logging.getLogger(__name__)
 BROWSER_REGISTRY_PATHS = {
     "chrome": rf"Software\Google\Chrome\NativeMessagingHosts\{NATIVE_HOST_NAME}",
     "edge": rf"Software\Microsoft\Edge\NativeMessagingHosts\{NATIVE_HOST_NAME}",
+    "brave": rf"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\{NATIVE_HOST_NAME}",
+    "chromium": rf"Software\Chromium\NativeMessagingHosts\{NATIVE_HOST_NAME}",
+    "firefox": rf"Software\Mozilla\NativeMessagingHosts\{NATIVE_HOST_NAME}",
 }
-HOST_DESCRIPTION = "AutoTabSwitcher native messaging host"
+REGISTRATION_TARGETS = tuple(BROWSER_REGISTRY_PATHS)
+FIREFOX_TARGETS = frozenset({"firefox"})
+REGISTRATION_TARGET_NAMES = {
+    "chrome": "Chrome / Opera / Vivaldi",
+    "edge": "Edge",
+    "brave": "Brave",
+    "chromium": "Chromium",
+    "firefox": "Firefox",
+}
+HOST_DESCRIPTION = "AutoTabSwitcher native messaging host (Workspace Assistant extension)"
 DEV_LAUNCHER_NAME = "autotabswitcher_host.bat"
 
 
@@ -53,13 +67,32 @@ def extension_id_from_manifest(manifest_path: Optional[Path] = None) -> str:
     return extension_id_from_public_key(manifest["key"])
 
 
+def gecko_id_from_manifest(manifest_path: Optional[Path] = None) -> str:
+    """The Firefox add-on id declared in ``browser_specific_settings.gecko.id``."""
+    manifest_path = manifest_path or extension_dir() / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return manifest["browser_specific_settings"]["gecko"]["id"]
+
+
 def build_host_manifest(host_path: Path, extension_ids: Iterable[str]) -> dict:
+    """Manifest for Chromium-based browsers."""
     return {
         "name": NATIVE_HOST_NAME,
         "description": HOST_DESCRIPTION,
         "path": str(host_path),
         "type": "stdio",
         "allowed_origins": [f"chrome-extension://{ext_id}/" for ext_id in extension_ids],
+    }
+
+
+def build_firefox_host_manifest(host_path: Path, gecko_ids: Iterable[str]) -> dict:
+    """Manifest for Firefox, which lists add-on ids instead of origins."""
+    return {
+        "name": NATIVE_HOST_NAME,
+        "description": HOST_DESCRIPTION,
+        "path": str(host_path),
+        "type": "stdio",
+        "allowed_extensions": list(gecko_ids),
     }
 
 
@@ -99,15 +132,25 @@ class NativeHostRegistrar:
     def manifest_path(self) -> Path:
         return self._manifest_dir / f"{NATIVE_HOST_NAME}.json"
 
+    @property
+    def firefox_manifest_path(self) -> Path:
+        return self._manifest_dir / f"{NATIVE_HOST_NAME}.firefox.json"
+
+    def manifest_path_for(self, target: str) -> Path:
+        return self.firefox_manifest_path if target in FIREFOX_TARGETS else self.manifest_path
+
     def extension_id(self) -> str:
         return extension_id_from_manifest(self._extension_manifest)
+
+    def gecko_id(self) -> str:
+        return gecko_id_from_manifest(self._extension_manifest)
 
     def host_launcher_path(self) -> Path:
         if is_frozen():
             return install_dir() / HOST_EXECUTABLE_NAME
         return self._manifest_dir / DEV_LAUNCHER_NAME
 
-    def register(self, browsers: Iterable[str] = ("chrome", "edge")) -> list[RegistrationStatus]:
+    def register(self, browsers: Iterable[str] = REGISTRATION_TARGETS) -> list[RegistrationStatus]:
         ensure_dir(self._manifest_dir)
         launcher = self.host_launcher_path()
         if is_frozen():
@@ -119,12 +162,15 @@ class NativeHostRegistrar:
             )
         manifest = build_host_manifest(launcher, [self.extension_id()])
         self.manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        firefox_manifest = build_firefox_host_manifest(launcher, [self.gecko_id()])
+        self.firefox_manifest_path.write_text(json.dumps(firefox_manifest, indent=2), encoding="utf-8")
         for browser in browsers:
-            self._set_registry_value(BROWSER_REGISTRY_PATHS[browser], str(self.manifest_path))
-            logger.info("Registered native host for %s -> %s", browser, self.manifest_path)
+            target_manifest = self.manifest_path_for(browser)
+            self._set_registry_value(BROWSER_REGISTRY_PATHS[browser], str(target_manifest))
+            logger.info("Registered native host for %s -> %s", browser, target_manifest)
         return self.status()
 
-    def unregister(self, browsers: Iterable[str] = ("chrome", "edge")) -> None:
+    def unregister(self, browsers: Iterable[str] = REGISTRATION_TARGETS) -> None:
         for browser in browsers:
             self._delete_registry_key(BROWSER_REGISTRY_PATHS[browser])
             logger.info("Unregistered native host for %s", browser)
@@ -132,7 +178,7 @@ class NativeHostRegistrar:
     def status(self) -> list[RegistrationStatus]:
         return [self._status_for(browser) for browser in BROWSER_REGISTRY_PATHS]
 
-    def needs_registration(self, browsers: Iterable[str] = ("chrome", "edge")) -> bool:
+    def needs_registration(self, browsers: Iterable[str] = REGISTRATION_TARGETS) -> bool:
         wanted = set(browsers)
         return any(not s.registered for s in self.status() if s.browser in wanted)
 
@@ -149,9 +195,13 @@ class NativeHostRegistrar:
         host_path = Path(manifest.get("path", ""))
         if host_path != self.host_launcher_path() or not host_path.exists():
             return RegistrationStatus(browser, False, value, "Registered for a different install")
-        expected_origin = f"chrome-extension://{self.extension_id()}/"
-        if expected_origin not in manifest.get("allowed_origins", []):
-            return RegistrationStatus(browser, False, value, "Extension ID not allowed")
+        if browser in FIREFOX_TARGETS:
+            if self.gecko_id() not in manifest.get("allowed_extensions", []):
+                return RegistrationStatus(browser, False, value, "Extension ID not allowed")
+        else:
+            expected_origin = f"chrome-extension://{self.extension_id()}/"
+            if expected_origin not in manifest.get("allowed_origins", []):
+                return RegistrationStatus(browser, False, value, "Extension ID not allowed")
         return RegistrationStatus(browser, True, value, "Registered")
 
     def _get_registry_value(self, key_path: str) -> Optional[str]:

@@ -16,8 +16,9 @@ from typing import Callable, Iterable, Optional, Protocol
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_BROWSERS = ("chrome", "edge")
-BROWSER_DISPLAY_NAMES = {"chrome": "Google Chrome", "edge": "Microsoft Edge"}
+from app.core.browsers import BROWSER_DISPLAY_NAMES, SUPPORTED_BROWSERS  # noqa: E402 (re-exported)
+
+__all__ = ["BROWSER_DISPLAY_NAMES", "SUPPORTED_BROWSERS", "TabController", "SwitchResult", "SwitchDispatch"]
 DEFAULT_RESULT_TIMEOUT_SECONDS = 10.0
 
 
@@ -132,8 +133,11 @@ class TabController:
         dispatch = SwitchDispatch(request_id=uuid.uuid4().hex)
         targets = self.target_links()
         if not targets:
-            names = " or ".join(BROWSER_DISPLAY_NAMES[b] for b in self._browsers)
-            dispatch.skipped_reason = f"{names} is not connected"
+            if set(self._browsers) == set(SUPPORTED_BROWSERS):
+                dispatch.skipped_reason = "no browser with the Workspace Assistant extension is connected"
+            else:
+                names = " or ".join(BROWSER_DISPLAY_NAMES[b] for b in self._browsers)
+                dispatch.skipped_reason = f"{names} is not connected"
             logger.warning("Tab switch skipped: %s", dispatch.skipped_reason)
             return dispatch
 

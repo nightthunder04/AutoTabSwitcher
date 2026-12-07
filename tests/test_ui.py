@@ -78,3 +78,36 @@ def test_dashboard_signals(qt_app):
     view.start_requested.connect(lambda: fired.append("start"))
     view.start_button.click()
     assert fired == ["start"]
+
+
+def test_dashboard_lists_connected_browsers_only(qt_app):
+    from app.ui.dashboard import DashboardView
+    from app.ui.settings import SettingsPanel
+
+    view = DashboardView(SettingsPanel())
+    view.update_settings_overview(AppSettings(browser_selection="all"))
+    view.update_connections({})
+    assert not any(row.isVisibleTo(view) for row in view._browser_rows.values())
+    assert view.no_browser_label.isVisibleTo(view)
+
+    view.update_connections({"firefox": "1.1.0", "opera": "1.1.0"})
+    visible = {b for b, row in view._browser_rows.items() if row.isVisibleTo(view)}
+    assert visible == {"firefox", "opera"}
+    assert not view.no_browser_label.isVisibleTo(view)
+
+    # A single chosen browser is always listed, even while disconnected.
+    view.update_settings_overview(AppSettings(browser_selection="brave"))
+    view.update_connections({})
+    visible = {b for b, row in view._browser_rows.items() if row.isVisibleTo(view)}
+    assert visible == {"brave"}
+
+
+def test_settings_offer_all_browsers_choice(qt_app):
+    from app.ui.settings import SettingsPanel
+
+    panel = SettingsPanel()
+    choices = [panel.browser_selection.itemData(i) for i in range(panel.browser_selection.count())]
+    assert choices[0] == "all"
+    assert {"chrome", "edge", "firefox", "brave", "opera", "vivaldi"} <= set(choices)
+    panel.load(AppSettings(browser_selection="opera"))
+    assert panel.current_settings().browser_selection == "opera"

@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.browser.host_registration import RegistrationStatus
+from app.browser.host_registration import REGISTRATION_TARGET_NAMES, RegistrationStatus
 from app.config.settings_store import AppSettings
 from app.core.scheduler import SchedulerSnapshot, SchedulerState
 from app.core.tab_controller import BROWSER_DISPLAY_NAMES, SUPPORTED_BROWSERS, SwitchResult
@@ -173,6 +173,13 @@ class DashboardView(QWidget):
         self._browser_rows = {browser: BrowserStatusRow(browser) for browser in SUPPORTED_BROWSERS}
         for row in self._browser_rows.values():
             card.body.addWidget(row)
+        self.no_browser_label = QLabel(
+            "No browser connected yet. Load the Workspace Assistant extension in Chrome, Edge, "
+            "Firefox, Brave, Opera or Vivaldi (see the README)."
+        )
+        self.no_browser_label.setObjectName("Muted")
+        self.no_browser_label.setWordWrap(True)
+        card.body.addWidget(self.no_browser_label)
         card.body.addWidget(divider())
         self.host_row = KeyValueRow("Native messaging host")
         self.extension_row = KeyValueRow("Extension ID")
@@ -183,10 +190,13 @@ class DashboardView(QWidget):
         actions = QHBoxLayout()
         actions.setSpacing(4)
         self.register_button = make_button(
-            "Register native host", "link", "Re-create the Chrome/Edge native messaging registration"
+            "Register native host", "link", "Re-create the native messaging registration for all browsers"
         )
         self.open_extension_button = make_button(
-            "Open extension folder", "link", "Folder to choose in chrome://extensions > Load unpacked"
+            "Open extension folder",
+            "link",
+            "Folder to choose in your browser's extensions page > Load unpacked "
+            "(Firefox: about:debugging > Load Temporary Add-on > manifest.json)",
         )
         self.copy_id_button = make_button("Copy extension ID", "link")
         self.register_button.clicked.connect(self.register_host_requested)
@@ -304,10 +314,12 @@ class DashboardView(QWidget):
     def update_registration(self, statuses: Iterable[RegistrationStatus], extension_id: str) -> None:
         statuses = list(statuses)
         if statuses and all(status.registered for status in statuses):
-            self.host_row.set_value("Registered (Chrome + Edge)", self._palette.success)
+            self.host_row.set_value("Registered (all browsers)", self._palette.success)
         else:
             problems = ", ".join(
-                f"{BROWSER_DISPLAY_NAMES[s.browser]}: {s.detail}" for s in statuses if not s.registered
+                f"{REGISTRATION_TARGET_NAMES.get(s.browser, s.browser)}: {s.detail}"
+                for s in statuses
+                if not s.registered
             )
             self.host_row.set_value(problems or "Unknown", self._palette.warning)
         self.extension_row.set_value(extension_id or "-")
@@ -326,8 +338,14 @@ class DashboardView(QWidget):
     # ------------------------------------------------------------------ helpers
     def _render_browsers(self) -> None:
         p = self._palette
+        single_choice = len(self._selected_browsers) == 1
+        any_visible = False
         for browser, row in self._browser_rows.items():
             selected = browser in self._selected_browsers
+            # Only list browsers that are connected, plus a specifically chosen one.
+            visible = browser in self._connected or (selected and single_choice)
+            row.setVisible(visible)
+            any_visible = any_visible or visible
             if browser in self._connected:
                 version = self._connected[browser]
                 suffix = "" if selected else " (not selected)"
@@ -336,6 +354,7 @@ class DashboardView(QWidget):
                 row.set_status("Not connected", p.danger)
             else:
                 row.set_status("Not selected", p.muted)
+        self.no_browser_label.setVisible(not any_visible)
 
     def _update_buttons(self) -> None:
         state = self._state

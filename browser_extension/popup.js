@@ -1,4 +1,14 @@
-const BROWSER_NAMES = { chrome: "Google Chrome", edge: "Microsoft Edge" };
+const api = globalThis.browser ?? globalThis.chrome;
+
+const BROWSER_NAMES = {
+  chrome: "Google Chrome",
+  edge: "Microsoft Edge",
+  firefox: "Mozilla Firefox",
+  brave: "Brave",
+  opera: "Opera",
+  vivaldi: "Vivaldi",
+  chromium: "Chromium browser",
+};
 
 function setPill(element, ok, okText, badText) {
   element.textContent = ok ? okText : badText;
@@ -37,10 +47,10 @@ function render(status) {
 }
 
 function request(type) {
-  chrome.runtime.sendMessage({ type }, (status) => {
-    if (chrome.runtime.lastError) return;
-    render(status);
-  });
+  api.runtime
+    .sendMessage({ type })
+    .then(render)
+    .catch(() => {}); // background not ready yet; the next poll retries
 }
 
 document.getElementById("reconnect").addEventListener("click", () => {

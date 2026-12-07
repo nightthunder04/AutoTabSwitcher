@@ -35,6 +35,15 @@ def describe_duration(seconds: int) -> str:
     return " ".join(parts) or "0 seconds"
 
 
-BROWSER_SELECTION_LABELS = {"chrome": "Chrome", "edge": "Edge", "both": "Chrome + Edge"}
+BROWSER_SELECTION_LABELS = {
+    "all": "All browsers",
+    "chrome": "Chrome",
+    "edge": "Edge",
+    "firefox": "Firefox",
+    "brave": "Brave",
+    "opera": "Opera",
+    "vivaldi": "Vivaldi",
+    "chromium": "Other Chromium browser",
+}
 TAB_SCOPE_LABELS = {"all_windows": "All windows", "current_window": "Current window only"}
 THEME_LABELS = {"system": "Match Windows", "light": "Light", "dark": "Dark"}

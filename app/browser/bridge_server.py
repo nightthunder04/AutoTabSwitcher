@@ -26,7 +26,7 @@ from app.browser.native_messaging import (
     ProtocolError,
     encode_bridge_line,
 )
-from app.core.tab_controller import SUPPORTED_BROWSERS
+from app.core.browsers import SUPPORTED_BROWSERS, normalize_browser_id
 
 logger = logging.getLogger(__name__)
 
@@ -133,10 +133,10 @@ class BrowserConnection(QObject):
             return
 
         if message.get("type") == "hello":
-            browser = message.get("browser")
-            if browser not in SUPPORTED_BROWSERS:
-                logger.warning("%s reported unsupported browser %r", self._link_id, browser)
-                return
+            reported = message.get("browser")
+            browser = normalize_browser_id(reported)
+            if reported not in SUPPORTED_BROWSERS:
+                logger.info("%s reported unknown browser %r; treating as %s", self._link_id, reported, browser)
             first_hello = self._browser is None
             self._browser = browser
             self._extension_version = str(message.get("extensionVersion") or "")

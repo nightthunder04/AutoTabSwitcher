@@ -14,12 +14,18 @@ from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any
 
+from app.core.browsers import SUPPORTED_BROWSERS
+
 logger = logging.getLogger(__name__)
 
 MIN_DURATION_SECONDS = 5
 MAX_DURATION_SECONDS = 24 * 60 * 60
 
-BROWSER_CHOICES = ("chrome", "edge", "both")
+ALL_BROWSERS = "all"
+# "all" rotates tabs in every browser where the extension is connected.
+BROWSER_CHOICES = (ALL_BROWSERS,) + SUPPORTED_BROWSERS
+# Values written by older versions, mapped onto current choices.
+LEGACY_BROWSER_CHOICES = {"both": ALL_BROWSERS}
 TAB_SCOPE_CHOICES = ("all_windows", "current_window")
 THEME_CHOICES = ("system", "light", "dark")
 
@@ -42,7 +48,7 @@ class AppSettings:
 
     idle_threshold_seconds: int = 1800
     switch_interval_seconds: int = 300
-    browser_selection: str = "both"
+    browser_selection: str = ALL_BROWSERS
     tab_scope: str = "all_windows"
     start_with_windows: bool = False
     minimize_to_tray: bool = True
@@ -61,7 +67,11 @@ class AppSettings:
                 self.switch_interval_seconds, defaults.switch_interval_seconds
             ),
             browser_selection=_choice(
-                self.browser_selection, BROWSER_CHOICES, defaults.browser_selection
+                LEGACY_BROWSER_CHOICES.get(self.browser_selection, self.browser_selection)
+                if isinstance(self.browser_selection, str)
+                else self.browser_selection,
+                BROWSER_CHOICES,
+                defaults.browser_selection,
             ),
             tab_scope=_choice(self.tab_scope, TAB_SCOPE_CHOICES, defaults.tab_scope),
             start_with_windows=bool(self.start_with_windows),
@@ -82,7 +92,9 @@ class AppSettings:
         return cls(**values).validated()
 
     def selected_browsers(self) -> tuple[str, ...]:
-        return ("chrome", "edge") if self.browser_selection == "both" else (self.browser_selection,)
+        if self.browser_selection == ALL_BROWSERS:
+            return SUPPORTED_BROWSERS
+        return (self.browser_selection,)
 
 
 class SettingsStore:

@@ -68,11 +68,12 @@ def run_registration_command(args: argparse.Namespace) -> int:
     registrar = NativeHostRegistrar()
     if args.unregister_host:
         registrar.unregister()
-        print("Native messaging host unregistered for Chrome and Edge.")
+        print("Native messaging host unregistered for all browsers.")
         return 0
     for status in registrar.register():
-        print(f"{status.browser:>6}: {status.detail} ({status.manifest_path})")
-    print(f"Extension ID: {registrar.extension_id()}")
+        print(f"{status.browser:>8}: {status.detail} ({status.manifest_path})")
+    print(f"Extension ID (Chromium browsers): {registrar.extension_id()}")
+    print(f"Extension ID (Firefox):           {registrar.gecko_id()}")
     return 0
 
 

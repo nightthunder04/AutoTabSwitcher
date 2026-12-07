@@ -228,3 +228,10 @@ def test_destroying_server_right_after_a_disconnect_is_safe(qt_app):
     while time.monotonic() < deadline:  # a crash would abort the test process here
         qt_app.processEvents()
         time.sleep(0.02)
+
+
+def test_unknown_browser_is_accepted_as_other_chromium(qt_app, bridge, host):
+    assert bridge.start()
+    host.expect(qt_app, "app_status", connected=True)
+    host.send({"type": "hello", "browser": "some-new-browser", "extensionVersion": "1.1.0"})
+    assert wait_until(qt_app, lambda: bridge.connected_browsers() == {"chromium": "1.1.0"})

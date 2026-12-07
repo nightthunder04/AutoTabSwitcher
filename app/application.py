@@ -129,9 +129,9 @@ class AutoTabSwitcherApp(QObject):
     def _on_links_changed(self) -> None:
         current = self._bridge.connected_browsers()
         for browser in current.keys() - self._connected_browsers.keys():
-            self.dashboard.add_activity(f"{BROWSER_DISPLAY_NAMES[browser]} extension connected")
+            self.dashboard.add_activity(f"{BROWSER_DISPLAY_NAMES.get(browser, browser)} extension connected")
         for browser in self._connected_browsers.keys() - current.keys():
-            self.dashboard.add_activity(f"{BROWSER_DISPLAY_NAMES[browser]} disconnected")
+            self.dashboard.add_activity(f"{BROWSER_DISPLAY_NAMES.get(browser, browser)} disconnected")
         self._connected_browsers = current
         self.dashboard.update_connections(current)
 
@@ -184,7 +184,7 @@ class AutoTabSwitcherApp(QObject):
         try:
             if force or self._registrar.needs_registration():
                 self._registrar.register()
-                self.dashboard.add_activity("Native messaging host registered for Chrome and Edge")
+                self.dashboard.add_activity("Native messaging host registered for all supported browsers")
         except (OSError, ValueError, KeyError) as error:
             logger.error("Native host registration failed: %s", error)
             self.dashboard.add_activity(f"Native host registration failed: {error}")
