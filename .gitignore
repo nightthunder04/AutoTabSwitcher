@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# PyInstaller output
+build/
+dist/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Never commit extension signing keys
+*.pem
+*.crx
+
+# Local runtime files (normally under %APPDATA% / %LOCALAPPDATA%)
+*.log
+bridge.json

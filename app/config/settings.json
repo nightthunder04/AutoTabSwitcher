@@ -1,0 +1,10 @@
+{
+  "idle_threshold_seconds": 1800,
+  "switch_interval_seconds": 300,
+  "browser_selection": "both",
+  "tab_scope": "all_windows",
+  "start_with_windows": false,
+  "minimize_to_tray": true,
+  "start_monitoring_on_launch": false,
+  "theme": "system"
+}

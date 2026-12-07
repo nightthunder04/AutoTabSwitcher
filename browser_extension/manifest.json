@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "AutoTabSwitcher Connector",
+  "short_name": "AutoTabSwitcher",
+  "version": "1.0.0",
+  "description": "Lets the AutoTabSwitcher desktop app rotate your open tabs while your computer is idle. No browsing data is collected.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsRmWF55660U8yNEaML/sHIzxibBZnCtMVn25mH9p09k2gdlZU0wkxO/wzp7ngwmrQ8238xwznBAKCNVJlKY8NdPl2+usOo1TSWg3AgpuVFvtR2C9Bd27yU+P//6urApl4LzvLDqY7+o6DErofltUpeJ7LNDJj5GmI4JlN+2A7YKSBHviBX+QgZUUNVDhuj4Eaw3YoAZ2ZWb6bRrGtfjddj5fErktC4uAzKOwX5yTqQNolnlZVZ1g8KfdPuHR19uEVavLf5f/AJmmIYK24TUNaoMs9HAHfK0ADFoeeyU2vKGHuK31rBcXa252XVwsUM39zEBoUwBGcF5CXdVM76gnxwIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["nativeMessaging", "alarms"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "AutoTabSwitcher",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

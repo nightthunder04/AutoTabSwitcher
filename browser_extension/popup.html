@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>AutoTabSwitcher</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon32.png" alt="" width="24" height="24" />
+      <h1>AutoTabSwitcher</h1>
+    </header>
+    <section class="rows">
+      <div class="row">
+        <span class="label">Browser</span>
+        <span id="browser" class="value">-</span>
+      </div>
+      <div class="row">
+        <span class="label">Native host</span>
+        <span id="host" class="pill">Checking...</span>
+      </div>
+      <div class="row">
+        <span class="label">Desktop app</span>
+        <span id="app" class="pill">Checking...</span>
+      </div>
+      <div class="row">
+        <span class="label">Last switch</span>
+        <span id="last-switch" class="value">None yet</span>
+      </div>
+    </section>
+    <p id="hint" class="hint" hidden></p>
+    <button id="reconnect" type="button">Reconnect</button>
+    <footer>Rotates tabs only when the desktop app reports the PC is idle. No browsing data is collected.</footer>
+    <script src="popup.js" type="module"></script>
+  </body>
+</html>
